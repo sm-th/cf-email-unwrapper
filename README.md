@@ -144,6 +144,34 @@ Message-ID, so each email reaches the agent once. Replies are at least once as w
 - No revocation: neither inbound signatures nor the mailbox signature are checked against a CRL
   or OCSP.
 
+## Proactive email
+
+An MCP client can call `notify(recipient, subject, summary)` without an incoming email.
+Pass a configured recipient alias, not an email address. Send the short update you want
+the human to see, not the task transcript. `queued` means the signed, encrypted message
+was saved to the SQLite outbox; it does not mean the gateway has accepted it. An email
+reply does not resume the calling task. The subject and addressing headers are not encrypted.
+
+To enable the endpoint, set `MCP_RECIPIENTS_FILE` to a JSON file like this:
+
+```json
+{
+  "operator": {"address": "operator@example.org", "certificate": "operator-encryption.pem"},
+  "teammate": {"address": "teammate@example.org", "certificate": "teammate-encryption.pem"}
+}
+```
+
+Certificate paths can be relative to that file. Use each recipient's public S/MIME
+encryption certificate; the address must match the certificate and be verified as a
+destination in the Cloudflare account. Include only recipients this caller is allowed
+to contact. This endpoint has one caller profile; all clients sharing its token share
+that profile's aliases.
+
+Set `MCP_TOKEN` using `openssl rand -hex 32` and give it only to the authorized MCP
+client. Connect with Streamable HTTP at `http://127.0.0.1:8090/mcp` (or the configured
+`PUSH_PORT`) and `Authorization: Bearer <MCP_TOKEN>`. This is a loopback endpoint;
+it does not publish a tool or grant access in Agent Mesh.
+
 ## Gateway protocol
 
 `GET /mailbox/<percent-encoded address>` with the header `X-Mailbox-Signature`, upgraded to a
@@ -177,7 +205,7 @@ Binary frames are a UTF-8 JSON header, a newline (`\n`) and raw bytes.
 | --- | --- | --- |
 | gateway → unwrapper | binary `{"type":"mail","id","from","to","receivedAt","size"}` + raw `.eml` | A stored mail |
 | unwrapper → gateway | text `{"type":"ack","id"}` | Mail handled; the gateway deletes it |
-| unwrapper → gateway | binary `{"type":"send","id","to"}` + raw reply `.eml` | Send a reply from the agent address |
+| unwrapper → gateway | binary `{"type":"send","id","to"}` + raw `.eml` | Send mail from the agent address |
 | gateway → unwrapper | text `{"type":"sent","id"}` or `{"type":"error","id","message"}` | Result of a `send` |
 
 The gateway keeps one connection per mailbox; a new connection replaces the old one (close code
@@ -204,6 +232,8 @@ Environment variables only.
 | `PUSH_PORT` | no | `8090` | Port of the push endpoint |
 | `PUSH_URL` | no | `http://<PUSH_HOST>:<PUSH_PORT>/a2a/push` (`127.0.0.1` when bound to a wildcard) | URL the agent posts notifications to |
 | `PUSH_TOKEN` | with `A2A_URL` | | Shared secret the agent echoes in `X-A2A-Notification-Token`; generate once (e.g. `openssl rand -hex 32`) and keep it across restarts |
+| `MCP_RECIPIENTS_FILE` | no | | Enable proactive email over MCP with this recipient alias map; requires `PUSH_HOST=127.0.0.1` |
+| `MCP_TOKEN` | with `MCP_RECIPIENTS_FILE` | | Dedicated 64-character hexadecimal bearer secret for `/mcp` |
 | `MAX_SIGNATURE_AGE` | no | `1h` | Maximum signingTime age; seconds or `s`/`m`/`h` suffix |
 | `OPENSSL` | no | `openssl` | Path to an OpenSSL 3 binary (LibreSSL is not supported) |
 | `STATE_PATH` | no | `$XDG_STATE_HOME/cf-email-unwrapper/<AGENT_ADDRESS>.sqlite3` (`~/.local/state` without `XDG_STATE_HOME`) | SQLite state file; parent directories are created |

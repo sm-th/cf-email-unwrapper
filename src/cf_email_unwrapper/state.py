@@ -211,7 +211,10 @@ class State:
             " VALUES (?, ?, ?, ?)",
             (message_id, task_id, mail.context_id, _now()),
         )
-        recipient = mail.author
+        self.queue_notification(recipient=mail.author, message_id=message_id, raw=raw)
+
+    def queue_notification(self, *, recipient: str, message_id: str, raw: bytes) -> None:
+        """Queue an outbound message without associating it with an inbound task."""
         now = datetime.now(UTC).timestamp()
         self._db.execute(
             "INSERT INTO outbox (id, recipient, raw, created_at, next_attempt_at, message_id)"

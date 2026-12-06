@@ -236,3 +236,18 @@ def compose_reply(
         h["Importance"] = "low"
     head = b"".join(h.policy.fold_binary(name, value) for name, value in h.items())
     return re.sub(rb"\r?\n", b"\r\n", head + sealed)
+
+
+def compose_notification(
+    sealed: bytes, *, agent_address: str, recipient: str, subject: str, message_id: str
+) -> bytes:
+    """Prefix a sealed MIME entity with standalone mail headers, not reply headers."""
+    message = EmailMessage(policy=email.policy.SMTP)
+    message["From"] = agent_address
+    message["To"] = recipient
+    message["Subject"] = subject
+    message["Date"] = formatdate(usegmt=True)
+    message["Message-ID"] = message_id
+    message["Auto-Submitted"] = "auto-generated"
+    head = b"".join(message.policy.fold_binary(name, value) for name, value in message.items())
+    return head + re.sub(rb"\r?\n", b"\r\n", sealed)

@@ -105,6 +105,8 @@ class Config:
     max_signature_age: float
     openssl: str
     state_path: str
+    mcp_recipients: Path | None = None
+    mcp_token: str = ""
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Config":
@@ -123,6 +125,13 @@ class Config:
         a2a_url = env.get("A2A_URL", "").strip() or None
         push_host = env.get("PUSH_HOST", "127.0.0.1")
         push_port = int(env.get("PUSH_PORT", "8090"))
+        recipients = env.get("MCP_RECIPIENTS_FILE", "").strip()
+        mcp_token = required("MCP_TOKEN") if recipients else ""
+        if recipients:
+            if push_host != "127.0.0.1":
+                raise ValueError("MCP_RECIPIENTS_FILE requires PUSH_HOST=127.0.0.1")
+            if not re.fullmatch(r"[A-Fa-f0-9]{64}", mcp_token):
+                raise ValueError("MCP_TOKEN must be 64 hexadecimal characters (openssl rand -hex 32)")
         url_host = "127.0.0.1" if push_host in ("0.0.0.0", "::") else push_host
         return cls(
             mailbox_url=mailbox_url(required("GATEWAY_URL"), agent_address),
@@ -146,4 +155,6 @@ class Config:
             openssl=env.get("OPENSSL") or "openssl",
             state_path=env.get("STATE_PATH")
             or os.path.join(state_home, "cf-email-unwrapper", f"{agent_address}.sqlite3"),
+            mcp_recipients=Path(recipients).expanduser() if recipients else None,
+            mcp_token=mcp_token,
         )
